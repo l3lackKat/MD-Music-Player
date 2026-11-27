@@ -29,6 +29,6 @@
   onclick={onchange}
 >
   <span
-    class="absolute top-1 h-4 w-4 rounded-full bg-ink shadow transition-[left] duration-200 {checked ? 'left-6' : 'left-1'}"
+    class="absolute top-1 h-4 w-4 rounded-full shadow transition-[left] duration-200 {checked ? 'left-6 bg-base' : 'left-1 bg-ink'}"
   ></span>
 </button>

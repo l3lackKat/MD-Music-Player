@@ -146,7 +146,8 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="px-3 pb-4 {drag.active ? 'cursor-grabbing' : ''}" onkeydown={onKey}>
+<!-- `relative`: above the glow a page may have behind its header. -->
+<div class="relative px-3 pb-4 {drag.active ? 'cursor-grabbing' : ''}" onkeydown={onKey}>
   <div class="grid {ROW_GRID} gap-4 border-b border-line px-3 pb-2 text-xs uppercase tracking-wider text-muted">
     {#if onsort}
       <button

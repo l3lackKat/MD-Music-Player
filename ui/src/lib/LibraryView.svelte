@@ -28,6 +28,7 @@
   // The grids open an album or an artist; their pages list the tracks in a
   // TrackTable, so playing, the track menu and selection work as anywhere.
   import { api, formatTime, type ArtistDetail, type ArtistSummary, type TrackMeta } from "./api";
+  import Glow from "./Glow.svelte";
   import Spinner from "./Spinner.svelte";
   import Thumb from "./Thumb.svelte";
   import TrackTable from "./TrackTable.svelte";
@@ -145,11 +146,11 @@
   }
 
   const BUTTON_PRIMARY = "rounded-lg bg-accent px-3.5 py-1.5 text-sm font-medium text-base hover:brightness-110";
-  const BUTTON_QUIET = "rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-raised hover:text-ink";
+  const BUTTON_QUIET = "rounded-lg px-2.5 py-1.5 text-sm text-ink/70 hover:bg-raised hover:text-ink";
 </script>
 
 {#snippet back(target: Browse)}
-  <button class="mb-3 flex items-center gap-1 text-sm text-muted hover:text-ink" onclick={() => onnavigate(target)}>
+  <button class="mb-3 flex items-center gap-1 text-sm text-ink/70 hover:text-ink" onclick={() => onnavigate(target)}>
     <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
     {backLabel(target)}
   </button>
@@ -254,12 +255,13 @@
   </div>
 {:else if view.kind === "album"}
   {@const album = view.album}
-  <div class="px-6 pb-3 pt-5">
+  <Glow paths={[album.cover_path]} />
+  <div class="relative px-6 pb-3 pt-5">
     {@render back(view.back)}
     <div class="flex flex-wrap items-end gap-5">
       <Thumb path={album.cover_path} size="grid" class="h-36 w-36 rounded-lg shadow-lg shadow-black/40" />
       <div class="min-w-0 flex-1 basis-60">
-        <p class="text-xs font-medium uppercase tracking-wider text-muted">Album</p>
+        <p class="text-xs font-medium uppercase tracking-wider text-ink/70">Album</p>
         <h1 class="mt-1 truncate text-2xl font-semibold" title={album.title}>{album.title}</h1>
         <p class="mt-1 truncate text-sm">
           {#if album.artist}
@@ -267,11 +269,11 @@
               {album.artist}
             </button>
           {:else}
-            <span class="text-muted">Various artists</span>
+            <span class="text-ink/70">Various artists</span>
           {/if}
-          {#if album.year}<span class="text-muted"> · {album.year}</span>{/if}
+          {#if album.year}<span class="text-ink/70"> · {album.year}</span>{/if}
         </p>
-        <p class="mt-1 text-xs text-muted">
+        <p class="mt-1 text-xs text-ink/70">
           {plural(albumTracks?.length ?? album.track_count, "track")} · {albumTracks
             ? totalTime(albumTracks)
             : formatTime(album.duration_ms)}
@@ -309,7 +311,9 @@
     />
   {/if}
 {:else}
-  <div class="px-6 pb-3 pt-5">
+  {@const picture = artist?.albums[0]?.cover_path ?? artist?.tracks[0]?.path}
+  <Glow paths={picture ? [picture] : []} />
+  <div class="relative px-6 pb-3 pt-5">
     {@render back(view.back)}
     {#if missing}
       {@render emptyNote("Artist not found", `No track in your playlists is by ${view.name} any more.`)}
@@ -325,9 +329,9 @@
           <span class="h-32 w-32 shrink-0 rounded-full bg-raised"></span>
         {/if}
         <div class="min-w-0 flex-1 basis-60">
-          <p class="text-xs font-medium uppercase tracking-wider text-muted">Artist</p>
+          <p class="text-xs font-medium uppercase tracking-wider text-ink/70">Artist</p>
           <h1 class="mt-1 truncate text-2xl font-semibold" title={artist?.name ?? view.name}>{artist?.name ?? view.name}</h1>
-          <p class="mt-1 min-h-4 text-xs text-muted">
+          <p class="mt-1 min-h-4 text-xs text-ink/70">
             {#if artist}
               {artist.albums.length > 0 ? `${plural(artist.albums.length, "album")} · ` : ""}{plural(
                 artist.tracks.length,

@@ -280,7 +280,19 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
   is dark enough for `text-base` on it. The choice is in localStorage
   (`theme`), applied in `main.ts` before mount, also to the native title bar
   and window background (`setTheme`, `setBackgroundColor`); the other window
-  follows through the `storage` event.
+  follows through the `storage` event. The `cover` theme's accent is
+  `--cover-accent`, a registered colour (`@property`, so it fades) that
+  `followCover` sets on every track in both windows. An accent may be as
+  light as ink (`mono`, a grey cover), so what sits on an accent is `base`,
+  never `ink`.
+- **Cover colours** (`ui/src/lib/coverColors.ts`) are read from the 96 px cover
+  on a canvas, which needs `crossOrigin` there and the
+  `Access-Control-Allow-Origin` header in `cover_response`. `Glow.svelte`
+  (behind playlist, album and artist headers) takes only hue and chroma from
+  them; lightness and strength are `--glow-l`/`--glow-a` in `app.css`, per
+  light or dark theme. What follows a `Glow` must be `relative`, and small
+  text over it is `text-ink/70`, not `text-muted` (contrast). The mosaic's
+  albums come from `scanned`, not the sorted list, so sorting keeps the picture.
 - `wasapi` 0.27 and `symphonia` 0.6 differ from older examples online. Read the
   crate source under `~/.cargo/registry/src` instead of guessing.
 - In lofty, ID3v2 lyrics (USLT) are `ItemKey::UnsyncLyrics`; Vorbis and MP4

@@ -122,8 +122,13 @@ file ─► mdm-decode ─► pack / DoP ─► lock-free ring ─► render thr
   Art Archive) or Deezer, found by the album's title and artist. Only those
   two are sent; the cover is kept in `library.db` and your files are never
   changed.
-- **Themes**: Midnight, Black (for OLED screens), Ocean, Ember and Light, in
-  Settings → Appearance. The mini player and the title bar follow.
+- **Themes**: Midnight, Black (for OLED screens), Ocean, Ember, Album cover
+  (its accent follows the cover of the track playing), Mono, Brass, Glacier,
+  Rose, Sage, Light and Paper, in Settings → Appearance. The mini player and
+  the title bar follow.
+- **Colour from the covers**: a playlist's picture is made of four of its
+  albums' covers, and playlist, album and artist pages have a soft glow in
+  their covers' colours.
 - **DSF and DFF files** show their tags, cover and lyrics like any other file
   (from their ID3 tag, or a DFF's own title and artist).
 - **Lyrics** come from a `.lrc` file with the same name as the track, or else

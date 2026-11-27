@@ -1067,6 +1067,8 @@ fn cover_response(app: &AppHandle, uri_path: &str, query: Option<&str>) -> Respo
         Some((mime, data)) => Response::builder()
             .header(header::CONTENT_TYPE, mime)
             .header(header::CACHE_CONTROL, "max-age=600")
+            // The UI reads a cover's colours from a canvas, and the scheme is another origin.
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .body(data)
             .unwrap_or_else(|_| not_found()),
         None => not_found(),

@@ -27,9 +27,12 @@
   } from "./lib/api";
   import ContextMenu, { type MenuItem } from "./lib/ContextMenu.svelte";
   import Cover from "./lib/Cover.svelte";
+  import { coverColors, followCover } from "./lib/coverColors";
+  import Glow from "./lib/Glow.svelte";
   import Icon from "./lib/Icon.svelte";
   import LibraryView, { browseRoot, isBrowse, type Browse } from "./lib/LibraryView.svelte";
   import NowPlaying from "./lib/NowPlaying.svelte";
+  import Mosaic from "./lib/Mosaic.svelte";
   import { isIdentity, moveRows, RowDrag } from "./lib/reorder.svelte";
   import Settings, { type SettingsTab } from "./lib/Settings.svelte";
   import { loadSorts, nextSort, saveSorts, sortTracks, type PlaylistSorts, type SortKey } from "./lib/sort";
@@ -42,6 +45,10 @@
   import VolumeControl from "./lib/VolumeControl.svelte";
   import { webCovers } from "./lib/webCovers.svelte";
   import appIcon from "./assets/app-icon.png";
+
+  /** How many of a playlist's albums are looked at to find the four covers of its picture. */
+  const MOSAIC_CANDIDATES = 8;
+  const MOSAIC_WAIT_MS = 700;
 
   // ---- Player ----
   let queue = $state<TrackMeta[]>([]);
@@ -205,6 +212,43 @@
     const found = playlist ? (scanned[playlist.id] ?? null) : null;
     return found && sortTracks(found, playlistSort);
   });
+  /** A track of each of the open playlist's first albums, in its own order: sorting must not change its picture. */
+  const albumPaths = $derived.by(() => {
+    const found = playlist ? scanned[playlist.id] : undefined;
+    if (!found) return null;
+    const first = new Map<string, string>();
+    for (const t of found) {
+      const album = t.album ? `${t.album}\n${t.album_artist ?? ""}` : t.path;
+      if (!first.has(album)) first.set(album, t.path);
+      if (first.size === MOSAIC_CANDIDATES) break;
+    }
+    return [...first.values()].join("\n");
+  });
+  /** The covers of the playlist's picture: at most four, and only tracks that have one. `null` while looking. */
+  let mosaic = $state<string[] | null>(null);
+  $effect(() => {
+    mosaic = null;
+    if (albumPaths === null) return;
+    const paths = albumPaths === "" ? [] : albumPaths.split("\n");
+    const covered = new Set<string>();
+    const show = () => (mosaic = paths.filter((path) => covered.has(path)).slice(0, 4));
+    // Covers from the internet can take long: by then, show what is at hand.
+    const timer = setTimeout(show, MOSAIC_WAIT_MS);
+    let stale = false;
+    const looks = paths.map(async (path) => {
+      if ((await coverColors(path)) !== null) covered.add(path);
+    });
+    void Promise.all(looks).then(() => {
+      clearTimeout(timer);
+      if (!stale) show();
+    });
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  });
+  // The Album cover theme takes its accent from the track being heard.
+  $effect(() => void followCover(currentTrack?.path ?? null));
   /** The open playlist is being scanned. */
   const playlistLoading = $derived(playlist !== null && scanning.has(playlist.id));
 
@@ -1239,7 +1283,7 @@
       <main class="relative min-h-0 flex-1 overflow-y-auto">
         <!-- A soft fade between pages. Library pages share one key, so the albums stay loaded. -->
         {#key view === "search" ? "search" : isBrowse(view) ? "library" : view}
-          <div in:fade={{ duration: 140 }}>
+          <div class="relative" in:fade={{ duration: 140 }}>
             {#if view === "search"}
               <!-- Search: tracks of every playlist matching what was typed -->
               <div class="px-7 pb-3 pt-6">
@@ -1305,15 +1349,18 @@
               />
             {:else if playlist}
               <!-- A playlist: its folders and the tracks found in them -->
-              <div class="px-7 pb-3 pt-6">
+              <Glow paths={mosaic ?? []} />
+              <div class="relative px-7 pb-3 pt-6">
                 <div class="flex flex-wrap items-end gap-5">
-                  <span
-                    class="grid h-28 w-28 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent/60 via-accent/25 to-raised text-ink shadow-lg shadow-black/40"
-                  >
-                    <Icon name="playlist" class="h-10 w-10" />
-                  </span>
+                  {#if mosaic}
+                    <span class="flex shrink-0" in:fade={{ duration: 140 }}>
+                      <Mosaic paths={mosaic} class="h-28 w-28 rounded-xl shadow-lg shadow-black/40" />
+                    </span>
+                  {:else}
+                    <span class="h-28 w-28 shrink-0"></span>
+                  {/if}
                   <div class="min-w-0 flex-1 basis-60">
-                    <p class="text-xs font-medium uppercase tracking-wider text-muted">Playlist</p>
+                    <p class="text-xs font-medium uppercase tracking-wider text-ink/70">Playlist</p>
                     {#if renaming !== null}
                       <input
                         class="mt-1 w-full rounded-lg border border-accent bg-raised px-2.5 py-0.5 text-2xl font-semibold tracking-tight outline-none"
@@ -1336,7 +1383,7 @@
                       </h1>
                     {/if}
                     <!-- `min-h-4` keeps the line's height while it is blank during the first load. -->
-                    <p class="mt-1.5 min-h-4 text-xs text-muted">
+                    <p class="mt-1.5 min-h-4 text-xs text-ink/70">
                       {#if playlistLoading}
                         <!-- The first load is shown in the list area below; this is a rescan over the old list. -->
                         {#if playlistTracks && playlistTracks.length > 0}
