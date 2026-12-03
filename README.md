@@ -5,6 +5,8 @@ The core is Rust; the window is Tauri 2 with a Svelte 5 UI.
 
 ## Run it
 
+The installer for each version is on the GitHub Releases page. To build it yourself:
+
 You need Rust (stable), Node.js 20 or newer, and the WebView2 runtime (part of Windows 11).
 
 ```sh

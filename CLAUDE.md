@@ -17,6 +17,19 @@ cargo run -p mdm-library --example web_cover -- <files>   # what the internet lo
 ```
 
 Run all four checks (test, clippy, `npm run check`, `cargo build -p mdmusic`) before calling a change done.
+CI (`.github/workflows/ci.yml`) runs the same four on every push to `main` or
+`develop` and on pull requests, with clippy warnings as errors.
+
+## Releasing
+
+The version lives in one place: `[workspace.package] version` in
+`Cargo.toml`. Tauri takes it from there (`tauri.conf.json` has no `version`,
+so the installer name and `getVersion()` in Settings follow Cargo), and the
+`package.json` files have none. To release, bump that line (and
+`Cargo.lock`), commit, then push a tag `v<version>`:
+`.github/workflows/release.yml` checks the tag matches, runs the tests,
+builds the NSIS installer with `tauri-action` and leaves it in a **draft**
+release to be published by hand. The installer is not code-signed.
 
 ## Layout
 
