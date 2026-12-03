@@ -7,6 +7,7 @@
 //! away is waited for, and loads cover art through the `cover` URL scheme.
 
 mod media_controls;
+mod session;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use mdm_engine::{
     Command, DeviceInfo, DeviceVolume, EqSettings, Event, GainMode, OutputMode, PlayState, Player,
-    Repeat, ReplayGain, SoftVolume, VolumeChange, VolumeWatch, WasapiBackend,
+    Repeat, ReplayGain, Session, SoftVolume, VolumeChange, VolumeWatch, WasapiBackend,
 };
 use mdm_library::{
     AlbumSummary, ArtistDetail, ArtistSummary, Cover, Library, Lyrics, Playlist, PlaylistStore,
@@ -27,6 +28,7 @@ use tauri::http::{header, Response, StatusCode};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use media_controls::{Button, MediaControls};
+use session::SessionFile;
 
 #[derive(Debug, Clone, Serialize)]
 struct OutputSettings {
@@ -229,6 +231,8 @@ struct AppState {
     now: Mutex<NowPlaying>,
     /// Bumped to call off the spectrum analysis running (see `analyze_track`).
     analysis: AtomicU64,
+    /// The queue saved for the next launch.
+    session: SessionFile,
 }
 
 /// The player as its events last described it.
@@ -650,6 +654,13 @@ fn next(state: State<AppState>) {
 #[tauri::command]
 fn previous(state: State<AppState>) {
     state.player.send(Command::Previous);
+}
+
+/// The engine's queue, the current track and its position: what the main
+/// window shows as the queue when it opens (or reloads).
+#[tauri::command(async)]
+fn queue_state(state: State<'_, AppState>) -> Option<Session> {
+    state.player.snapshot(SNAPSHOT_WAIT)
 }
 
 /// What is playing, as the player last reported it.
@@ -1114,6 +1125,22 @@ fn on_media_button(app: &AppHandle, button: Button) {
 
 /// How long closing the app waits for the fade-out and the device to be let go.
 const EXIT_WAIT: Duration = Duration::from_millis(1500);
+/// How long to wait for the player to describe its queue.
+const SNAPSHOT_WAIT: Duration = Duration::from_secs(1);
+
+/// Save the queue every `SAVE_EVERY` while it changes, for as long as the player answers.
+fn start_session_saver(app: AppHandle) -> std::io::Result<()> {
+    std::thread::Builder::new().name("mdm-session".into()).spawn(move || loop {
+        std::thread::sleep(session::SAVE_EVERY);
+        let state = app.state::<AppState>();
+        match state.player.snapshot(SNAPSHOT_WAIT) {
+            Some(snapshot) => state.session.save(snapshot),
+            // The player has quit: the exit saved the last one.
+            None => return,
+        }
+    })?;
+    Ok(())
+}
 
 /// Open the playlist file. If it cannot be read, set it aside and start
 /// empty rather than refusing to launch.
@@ -1157,6 +1184,14 @@ pub fn run() {
             player.send(Command::SetEq(eq.clone()));
             player.send(Command::SetGainReader(Box::new(|path: &Path| read_gain(path))));
             player.send(Command::SetReplayGain(saved.replay_gain));
+            // The queue as the last run left it, cued: Play carries on from there.
+            let (session, restored) = SessionFile::open(data_dir.join("session.json"));
+            let restored = session::keep_existing(restored, |p| p.is_file());
+            if !restored.paths.is_empty() {
+                let index = restored.index.unwrap_or(0);
+                let ms = restored.position_ms;
+                player.send(Command::Cue { paths: restored.paths, index, ms });
+            }
             app.manage(AppState {
                 player,
                 output: Mutex::new(output),
@@ -1177,9 +1212,11 @@ pub fn run() {
                     duration_ms: None,
                 }),
                 analysis: AtomicU64::new(0),
+                session,
             });
             watch_volume(app.handle(), &app.state::<AppState>());
             start_refresher(app.handle().clone(), refresh_rx);
+            start_session_saver(app.handle().clone())?;
             // The first refresh picks up whatever changed on disk while the app was closed.
             app.state::<AppState>().refresh_library();
 
@@ -1261,6 +1298,7 @@ pub fn run() {
             next,
             previous,
             now_playing,
+            queue_state,
             open_mini_player,
             close_mini_player,
             expand_paths,
@@ -1293,6 +1331,9 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
                 cancel_reconnect(app);
+                if let Some(snapshot) = state.player.snapshot(SNAPSHOT_WAIT) {
+                    state.session.save(snapshot);
+                }
                 state.player.quit(EXIT_WAIT);
                 state.volume_watch.lock().unwrap().take();
             }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mdm_engine::{Command, Event, FileSink, GainMode, Player, Repeat, ReplayGain};
+use mdm_engine::{Command, Event, FileSink, GainMode, Player, Repeat, ReplayGain, Session};
 
 fn temp(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("mdm-queue-{}-{name}", std::process::id()))
@@ -289,6 +289,96 @@ fn while_stopped_the_track_play_starts_from_is_announced() {
     player.send(Command::Load { paths: paths[..2].to_vec(), index: 1 });
     player.send(Command::Seek(1_900));
     assert_eq!(next_cue(), (Some(0), path(0)));
+    drop(player);
+    std::fs::remove_file(&out).ok();
+    cleanup(&paths);
+}
+
+fn snapshot(player: &Player) -> Session {
+    player.snapshot(Duration::from_secs(5)).expect("no snapshot")
+}
+
+#[test]
+fn cue_stops_at_the_track_and_position_and_play_starts_there() {
+    let (paths, tracks) = make_tracks("cue", 3);
+    let out = temp("cue.raw");
+    std::fs::remove_file(&out).ok();
+    let player = Player::new(Box::new(FileSink::new(&out)));
+    let events = player.events();
+    player.send(Command::Cue { paths: paths.clone(), index: 1, ms: 200 });
+
+    let mut cued = None;
+    let mut position = None;
+    while cued.is_none() || position.is_none() {
+        match events.recv_timeout(Duration::from_secs(5)).expect("nothing announced") {
+            Event::Cued { index, path } => cued = Some((index, path)),
+            Event::Position { ms, .. } => position = Some(ms),
+            Event::State { state } => panic!("a cue must not start playback ({state:?})"),
+            Event::Track { .. } => panic!("a cue must not open a track"),
+            _ => {}
+        }
+    }
+    assert_eq!(cued, Some((Some(1), Some(paths[1].to_string_lossy().into_owned()))));
+    assert_eq!(position, Some(200));
+    assert_eq!(snapshot(&player), Session { paths: paths.clone(), index: Some(1), position_ms: 200 });
+
+    player.send(Command::Play);
+    let mut heard = Vec::new();
+    loop {
+        match events.recv_timeout(Duration::from_secs(20)).expect("playback did not finish") {
+            Event::Track { index, .. } => heard.push(index),
+            Event::Error { message } => panic!("player error: {message}"),
+            Event::QueueEnded => break,
+            _ => {}
+        }
+    }
+    drop(player);
+    assert_eq!(heard, [1, 2], "Play starts from the cued track");
+    let bytes = std::fs::read(&out).unwrap();
+    std::fs::remove_file(&out).ok();
+    let samples: Vec<i32> = bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as i32).collect();
+    // 200 ms at 44.1 kHz, stereo.
+    let from = 8_820 * 2;
+    assert!(samples == [&tracks[1][from..], &tracks[2][..]].concat(), "it starts at the cued position");
+    cleanup(&paths);
+}
+
+#[test]
+fn a_cue_past_the_end_cues_the_first_track() {
+    let (paths, _) = make_tracks("cue-past", 2);
+    let out = temp("cue-past.raw");
+    let player = Player::new(Box::new(FileSink::new(&out)));
+    player.send(Command::Cue { paths: paths.clone(), index: 5, ms: 900 });
+    assert_eq!(snapshot(&player), Session { paths: paths.clone(), index: Some(0), position_ms: 0 });
+    player.send(Command::Cue { paths: Vec::new(), index: 0, ms: 900 });
+    assert_eq!(snapshot(&player), Session::default(), "an empty queue cues nothing");
+    drop(player);
+    std::fs::remove_file(&out).ok();
+    cleanup(&paths);
+}
+
+#[test]
+fn the_snapshot_follows_the_queue() {
+    let (paths, _) = make_long_tracks("snapshot", 3, 2.0);
+    let out = temp("snapshot.raw");
+    let mut sink = FileSink::new(&out);
+    sink.paced = true;
+    let player = Player::new(Box::new(sink));
+    let events = player.events();
+    player.send(Command::Load { paths: paths.clone(), index: 1 });
+    loop {
+        if let Event::Track { .. } = events.recv_timeout(Duration::from_secs(5)).expect("no track") {
+            break;
+        }
+    }
+    player.send(Command::Remove(vec![0]));
+    let s = snapshot(&player);
+    assert_eq!(s.paths, paths[1..].to_vec());
+    assert_eq!(s.index, Some(0), "the heard track, at its new place");
+    assert!(s.position_ms < 2_000);
+
+    player.send(Command::Load { paths: Vec::new(), index: 0 });
+    assert_eq!(snapshot(&player), Session::default(), "an empty queue");
     drop(player);
     std::fs::remove_file(&out).ok();
     cleanup(&paths);

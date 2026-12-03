@@ -470,8 +470,32 @@
     error = null;
     if (playState !== "playing") waitingFor = null;
     if (playState === "playing") await api.pause().catch(showError);
-    else if (playState === "paused") await api.play().catch(showError);
-    else if (queue.length > 0) await playQueue(currentIndex ?? 0);
+    // Stopped, Play starts from the cued track and position (a restored queue resumes mid-track).
+    else if (queue.length > 0) await api.play().catch(showError);
+  }
+
+  /**
+   * Show the engine's queue: the one saved by the last run (cued at launch),
+   * or, after a reload, whatever it is playing.
+   */
+  async function takeEngineQueue() {
+    const [engine, now] = await Promise.all([api.queueState(), api.nowPlaying()]).catch(
+      (e) => (showError(e), [null, null] as const),
+    );
+    if (!engine || !now || engine.paths.length === 0) return;
+    const tracks = await api.expandPaths(engine.paths).catch(() => []);
+    if (tracks.length !== engine.paths.length || tracks.some((t, i) => t.path !== engine.paths[i])) {
+      // Cannot mirror it: clear it, so the two queues still match.
+      await api.playFiles([], 0).catch(showError);
+      return;
+    }
+    queue = tracks;
+    currentIndex = engine.index;
+    playState = now.state;
+    placePosition(engine.position_ms, true);
+    // Cued, the track is not open yet: its tags give the length meanwhile.
+    durationMs =
+      now.duration_ms ?? (engine.index !== null ? (tracks[engine.index]?.duration_ms ?? null) : null);
   }
 
   async function clearQueue() {
@@ -1007,6 +1031,8 @@
           queueEnded: () => placePosition(0, true),
         }),
       );
+      // Subscribed first, so nothing the engine says from here on is missed.
+      await takeEngineQueue();
       cleanups.push(
         await listenOutput({
           waiting: (device) => {

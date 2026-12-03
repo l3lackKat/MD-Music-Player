@@ -154,6 +154,16 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
   alone leaves the player playing the old list. After any edit the engine runs
   `fix_line_up()`: audio already in the ring for a track that should no longer
   come next is dropped by restarting the current track where it is.
+- **The queue is kept across launches** (`src-tauri/src/session.rs`,
+  `%APPDATA%\com.mdmusic.app\session.json`). The engine is the source:
+  `Player::snapshot` (`Command::Snapshot`) gives paths, the current index and
+  the position; a `mdm-session` thread saves it every `SAVE_EVERY` (10 s) when
+  it changed, and the exit saves once more before `quit` (a Windows shutdown
+  may skip the exit). At setup the saved queue, minus files gone since
+  (`keep_existing`), is cued with `Command::Cue`, never played. The main
+  window shows the engine's queue at mount (`queue_state`, `takeEngineQueue`),
+  after subscribing, which also keeps a reload in step. Play while stopped
+  sends `play` (it starts at the cued position), not `play_files` (at 0).
 - **Tag reading never fails.** `read_meta` falls back to the file name. Open
   tags with `tagged::read_tagged`, never `lofty::read_from_path`: lofty does
   not know DSF/DFF, so their ID3v2 block (DSF: pointed to by the header; DFF:

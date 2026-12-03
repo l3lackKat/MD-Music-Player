@@ -106,6 +106,9 @@ file ─► mdm-decode ─► pack / DoP ─► lock-free ring ─► render thr
   gapless. Next and Previous still move between tracks.
 - **Edit the queue**: drag tracks to move them, or right-click and choose
   Remove from queue (or press Delete). Playback carries on.
+- **The queue is kept** when MDMusic closes, with the track and the spot you
+  were at. Reopened, it is waiting there: press Play to carry on. Nothing
+  plays by itself. Tracks deleted in the meantime are left out.
 - **Select several tracks** in any list: Ctrl+click adds one, Shift+click a
   range, Ctrl+A all. The right-click menu and Delete then act on all of them.
 - **Search** (the box above Queue, or Ctrl+F) looks through every playlist by
