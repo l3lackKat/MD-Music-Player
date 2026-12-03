@@ -80,6 +80,14 @@ export interface SignalPath {
   replay_gain_db: number | null;
 }
 
+/** The engine's queue: its tracks, the current one (heard, or cued while stopped) and where. */
+export interface QueueState {
+  paths: string[];
+  /** `null` when the queue is empty. */
+  index: number | null;
+  position_ms: number;
+}
+
 export interface NowPlaying {
   state: PlayState;
   /** The track heard, or last heard. */
@@ -263,6 +271,8 @@ export const api = {
   cancelAnalysis: () => invoke<void>("cancel_analysis"),
   /** What is playing, as the player last reported it: for a window opened mid-track. */
   nowPlaying: () => invoke<NowPlaying>("now_playing"),
+  /** The engine's queue, saved queue included at launch; `null` if the player does not answer. */
+  queueState: () => invoke<QueueState | null>("queue_state"),
   /** Swap the main window for the always-on-top mini player, and back. */
   openMiniPlayer: () => invoke<void>("open_mini_player"),
   closeMiniPlayer: () => invoke<void>("close_mini_player"),

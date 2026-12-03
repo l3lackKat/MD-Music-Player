@@ -80,6 +80,124 @@
   --color-warn: #b45309;
   --color-bad: #c81e1e;
 }
+[data-theme="cover"] {
+  color-scheme: dark;
+  --color-base: #0f0f10;
+  --color-panel: #161617;
+  --color-raised: #212123;
+  --color-line: #2e2e31;
+  --color-ink: #f2f2f3;
+  --color-muted: #939398;
+  --color-accent: var(--cover-accent);
+  --color-good: #8fd6a9;
+  --color-warn: #e8bd5f;
+  --color-bad: #ee7d7d;
+}
+[data-theme="mono"] {
+  color-scheme: dark;
+  --color-base: #0f0f10;
+  --color-panel: #161617;
+  --color-raised: #212123;
+  --color-line: #2e2e31;
+  --color-ink: #f2f2f3;
+  --color-muted: #939398;
+  --color-accent: #f2f2f3;
+  --color-good: #8fd6a9;
+  --color-warn: #e8bd5f;
+  --color-bad: #ee7d7d;
+}
+[data-theme="brass"] {
+  color-scheme: dark;
+  --color-base: #101010;
+  --color-panel: #171716;
+  --color-raised: #22211f;
+  --color-line: #302e2a;
+  --color-ink: #f0eeea;
+  --color-muted: #98948c;
+  --color-accent: #dcae6a;
+  --color-good: #8ccfb0;
+  --color-warn: #e89a6a;
+  --color-bad: #ea7a78;
+}
+[data-theme="glacier"] {
+  color-scheme: dark;
+  --color-base: #0d1114;
+  --color-panel: #13181c;
+  --color-raised: #1c2429;
+  --color-line: #2a343a;
+  --color-ink: #e8eef1;
+  --color-muted: #8798a0;
+  --color-accent: #7cc7d8;
+  --color-good: #86d3a8;
+  --color-warn: #e6bb62;
+  --color-bad: #ee7f80;
+}
+[data-theme="rose"] {
+  color-scheme: dark;
+  --color-base: #121011;
+  --color-panel: #191617;
+  --color-raised: #252022;
+  --color-line: #342d30;
+  --color-ink: #f2edef;
+  --color-muted: #9c9195;
+  --color-accent: #e59aa4;
+  --color-good: #8dd0b0;
+  --color-warn: #e3b968;
+  --color-bad: #f0706c;
+}
+[data-theme="sage"] {
+  color-scheme: dark;
+  --color-base: #0f1110;
+  --color-panel: #151817;
+  --color-raised: #1f2422;
+  --color-line: #2d3431;
+  --color-ink: #eaefec;
+  --color-muted: #8d9994;
+  --color-accent: #9fcbb0;
+  --color-good: #84cfe0;
+  --color-warn: #e3bc68;
+  --color-bad: #ea7d79;
+}
+[data-theme="paper"] {
+  color-scheme: light;
+  --color-base: #f6f6f7;
+  --color-panel: #ffffff;
+  --color-raised: #ebebee;
+  --color-line: #dcdce0;
+  --color-ink: #18181b;
+  --color-muted: #63636b;
+  --color-accent: #3157c8;
+  --color-good: #0b7a4b;
+  --color-warn: #a85a08;
+  --color-bad: #c32a2a;
+}
+
+/* The Album cover theme's accent, set by `followCover` (`lib/coverColors.ts`).
+   Registered as a colour, so a new track's colour comes in gently. */
+@property --cover-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f2f2f3;
+}
+:root {
+  transition: --cover-accent 0.6s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
+}
+
+/* How light and how strong `Glow.svelte` shows a cover's colours. */
+:root {
+  --glow-l: 0.52;
+  --glow-a: 0.62;
+}
+[data-theme="light"],
+[data-theme="paper"] {
+  --glow-l: 0.8;
+  --glow-a: 0.6;
+}
 
 html,
 body,

@@ -28,7 +28,7 @@ pub use output::{
     get_volume, list_devices, set_volume, watch_volume, DeviceVolume, EndpointFader, VolumeChange,
     VolumeWatch, WasapiBackend,
 };
-pub use player::{Command, Event, PlayState, Player, Repeat, SignalPath};
+pub use player::{Command, Event, PlayState, Player, Repeat, Session, SignalPath};
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {

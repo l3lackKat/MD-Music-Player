@@ -17,6 +17,19 @@ cargo run -p mdm-library --example web_cover -- <files>   # what the internet lo
 ```
 
 Run all four checks (test, clippy, `npm run check`, `cargo build -p mdmusic`) before calling a change done.
+CI (`.github/workflows/ci.yml`) runs the same four on every push to `main` or
+`develop` and on pull requests, with clippy warnings as errors.
+
+## Releasing
+
+The version lives in one place: `[workspace.package] version` in
+`Cargo.toml`. Tauri takes it from there (`tauri.conf.json` has no `version`,
+so the installer name and `getVersion()` in Settings follow Cargo), and the
+`package.json` files have none. To release, bump that line (and
+`Cargo.lock`), commit, then push a tag `v<version>`:
+`.github/workflows/release.yml` checks the tag matches, runs the tests,
+builds the NSIS installer with `tauri-action` and leaves it in a **draft**
+release to be published by hand. The installer is not code-signed.
 
 ## Layout
 
@@ -154,6 +167,16 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
   alone leaves the player playing the old list. After any edit the engine runs
   `fix_line_up()`: audio already in the ring for a track that should no longer
   come next is dropped by restarting the current track where it is.
+- **The queue is kept across launches** (`src-tauri/src/session.rs`,
+  `%APPDATA%\com.mdmusic.app\session.json`). The engine is the source:
+  `Player::snapshot` (`Command::Snapshot`) gives paths, the current index and
+  the position; a `mdm-session` thread saves it every `SAVE_EVERY` (10 s) when
+  it changed, and the exit saves once more before `quit` (a Windows shutdown
+  may skip the exit). At setup the saved queue, minus files gone since
+  (`keep_existing`), is cued with `Command::Cue`, never played. The main
+  window shows the engine's queue at mount (`queue_state`, `takeEngineQueue`),
+  after subscribing, which also keeps a reload in step. Play while stopped
+  sends `play` (it starts at the cued position), not `play_files` (at 0).
 - **Tag reading never fails.** `read_meta` falls back to the file name. Open
   tags with `tagged::read_tagged`, never `lofty::read_from_path`: lofty does
   not know DSF/DFF, so their ID3v2 block (DSF: pointed to by the header; DFF:
@@ -280,7 +303,19 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
   is dark enough for `text-base` on it. The choice is in localStorage
   (`theme`), applied in `main.ts` before mount, also to the native title bar
   and window background (`setTheme`, `setBackgroundColor`); the other window
-  follows through the `storage` event.
+  follows through the `storage` event. The `cover` theme's accent is
+  `--cover-accent`, a registered colour (`@property`, so it fades) that
+  `followCover` sets on every track in both windows. An accent may be as
+  light as ink (`mono`, a grey cover), so what sits on an accent is `base`,
+  never `ink`.
+- **Cover colours** (`ui/src/lib/coverColors.ts`) are read from the 96 px cover
+  on a canvas, which needs `crossOrigin` there and the
+  `Access-Control-Allow-Origin` header in `cover_response`. `Glow.svelte`
+  (behind playlist, album and artist headers) takes only hue and chroma from
+  them; lightness and strength are `--glow-l`/`--glow-a` in `app.css`, per
+  light or dark theme. What follows a `Glow` must be `relative`, and small
+  text over it is `text-ink/70`, not `text-muted` (contrast). The mosaic's
+  albums come from `scanned`, not the sorted list, so sorting keeps the picture.
 - `wasapi` 0.27 and `symphonia` 0.6 differ from older examples online. Read the
   crate source under `~/.cargo/registry/src` instead of guessing.
 - In lofty, ID3v2 lyrics (USLT) are `ItemKey::UnsyncLyrics`; Vorbis and MP4

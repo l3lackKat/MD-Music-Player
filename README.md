@@ -5,6 +5,8 @@ The core is Rust; the window is Tauri 2 with a Svelte 5 UI.
 
 ## Run it
 
+The installer for each version is on the GitHub Releases page. To build it yourself:
+
 You need Rust (stable), Node.js 20 or newer, and the WebView2 runtime (part of Windows 11).
 
 ```sh
@@ -106,6 +108,9 @@ file ─► mdm-decode ─► pack / DoP ─► lock-free ring ─► render thr
   gapless. Next and Previous still move between tracks.
 - **Edit the queue**: drag tracks to move them, or right-click and choose
   Remove from queue (or press Delete). Playback carries on.
+- **The queue is kept** when MDMusic closes, with the track and the spot you
+  were at. Reopened, it is waiting there: press Play to carry on. Nothing
+  plays by itself. Tracks deleted in the meantime are left out.
 - **Select several tracks** in any list: Ctrl+click adds one, Shift+click a
   range, Ctrl+A all. The right-click menu and Delete then act on all of them.
 - **Search** (the box above Queue, or Ctrl+F) looks through every playlist by
@@ -122,8 +127,13 @@ file ─► mdm-decode ─► pack / DoP ─► lock-free ring ─► render thr
   Art Archive) or Deezer, found by the album's title and artist. Only those
   two are sent; the cover is kept in `library.db` and your files are never
   changed.
-- **Themes**: Midnight, Black (for OLED screens), Ocean, Ember and Light, in
-  Settings → Appearance. The mini player and the title bar follow.
+- **Themes**: Midnight, Black (for OLED screens), Ocean, Ember, Album cover
+  (its accent follows the cover of the track playing), Mono, Brass, Glacier,
+  Rose, Sage, Light and Paper, in Settings → Appearance. The mini player and
+  the title bar follow.
+- **Colour from the covers**: a playlist's picture is made of four of its
+  albums' covers, and playlist, album and artist pages have a soft glow in
+  their covers' colours.
 - **DSF and DFF files** show their tags, cover and lyrics like any other file
   (from their ID3 tag, or a DFF's own title and artist).
 - **Lyrics** come from a `.lrc` file with the same name as the track, or else

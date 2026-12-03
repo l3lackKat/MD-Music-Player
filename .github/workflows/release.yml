@@ -1,0 +1,62 @@
+# Push a tag like v0.3.0 to build the Windows installer and put it in a
+# draft release. Publish the draft on GitHub once it looks right.
+#
+# The version lives in one place, `[workspace.package] version` in
+# Cargo.toml; the tag must match it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: The tag matches the version in Cargo.toml
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | node -e '
+            let s = "";
+            process.stdin.on("data", (d) => (s += d)).on("end", () =>
+              console.log(JSON.parse(s).packages.find((p) => p.name === "mdmusic").version));
+          ')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Tests
+        run: cargo test
+
+      - name: Build the installer and draft the release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tauriScript: npx tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: MDMusic ${{ github.ref_name }}
+          releaseBody: |
+            Download the `x64-setup.exe` installer below and run it.
+
+            The installer is not code-signed yet, so Windows SmartScreen may say it
+            does not recognise the app: choose **More info**, then **Run anyway**.
+          releaseDraft: true
+          prerelease: false

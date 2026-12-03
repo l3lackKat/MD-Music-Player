@@ -39,6 +39,12 @@ const FADE_STEP: Duration = Duration::from_millis(10);
 pub enum Command {
     /// Replace the queue and start playing at `index`.
     Load { paths: Vec<PathBuf>, index: usize },
+    /// Replace the queue without playing: stop with `index` cued at `ms`, so
+    /// `Play` starts there (a saved session at launch). An `index` past the
+    /// end cues the first track at its start.
+    Cue { paths: Vec<PathBuf>, index: usize, ms: u64 },
+    /// Answer with the queue, the current track and its position.
+    Snapshot(Sender<Session>),
     /// Add tracks to the end of the queue without interrupting playback.
     Append(Vec<PathBuf>),
     /// "Play next": put tracks into the queue at `at` (clamped to its end),
@@ -143,6 +149,17 @@ pub enum Event {
     QueueEnded,
 }
 
+/// The queue as it stands, for saving it and bringing it back with
+/// [`Command::Cue`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Session {
+    pub paths: Vec<PathBuf>,
+    /// The track being heard, or while stopped the one `Play` starts from.
+    /// `None` when the queue is empty.
+    pub index: Option<usize>,
+    pub position_ms: u64,
+}
+
 /// Handle to the player thread.
 pub struct Player {
     tx: Sender<Command>,
@@ -171,6 +188,14 @@ impl Player {
         let (done_tx, done_rx) = bounded(1);
         self.send(Command::Quit(done_tx));
         let _ = done_rx.recv_timeout(timeout);
+    }
+
+    /// The queue, the current track and its position, waiting at most
+    /// `timeout`. `None` once the player has quit.
+    pub fn snapshot(&self, timeout: Duration) -> Option<Session> {
+        let (tx, rx) = bounded(1);
+        self.send(Command::Snapshot(tx));
+        rx.recv_timeout(timeout).ok()
     }
 
     /// The event stream. Every receiver cloned from it competes for the same
@@ -500,6 +525,21 @@ impl Engine {
                     // An empty queue clears the queue: nothing is cued any more.
                     self.stop(0, 0);
                 }
+            }
+            Command::Cue { paths, index, ms } => {
+                self.queue = paths;
+                let (index, ms) = if index < self.queue.len() { (index, ms) } else { (0, 0) };
+                self.rebuild_order(&[index]);
+                // Also closes the old queue's stream.
+                self.stop(index, ms);
+            }
+            Command::Snapshot(answer) => {
+                let index = (self.current() < self.queue.len()).then(|| self.current());
+                let _ = answer.send(Session {
+                    paths: self.queue.clone(),
+                    index,
+                    position_ms: if index.is_some() { self.position_ms() } else { 0 },
+                });
             }
             Command::Append(paths) => {
                 let start = self.queue.len();

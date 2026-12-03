@@ -15,6 +15,7 @@
     type PositionEvent,
     type TrackMeta,
   } from "./api";
+  import { followCover } from "./coverColors";
 
   /** How long an error or note stays in place of the artist. */
   const MESSAGE_MS = 6000;
@@ -37,6 +38,9 @@
 
   const shownMs = $derived(scrubMs ?? positionMs);
   const fill = $derived(durationMs ? Math.min(100, (shownMs / durationMs) * 100) : 0);
+
+  // The Album cover theme takes its accent from the track being heard.
+  $effect(() => void followCover(track?.path ?? null));
 
   async function showTrack(path: string | null) {
     wantedPath = path;

@@ -5,14 +5,33 @@
 // `storage` event.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-export type ThemeId = "midnight" | "black" | "ocean" | "ember" | "light";
+export type ThemeId =
+  | "midnight"
+  | "black"
+  | "ocean"
+  | "ember"
+  | "cover"
+  | "mono"
+  | "brass"
+  | "glacier"
+  | "rose"
+  | "sage"
+  | "light"
+  | "paper";
 
 export const THEMES: { id: ThemeId; name: string; text: string; light?: boolean }[] = [
   { id: "midnight", name: "Midnight", text: "Dark grey with violet" },
   { id: "black", name: "Black", text: "True black, for OLED screens" },
   { id: "ocean", name: "Ocean", text: "Deep blue with cyan" },
   { id: "ember", name: "Ember", text: "Warm brown with orange" },
+  { id: "cover", name: "Album cover", text: "Grey, with the cover's own colour" },
+  { id: "mono", name: "Mono", text: "Black, grey and white" },
+  { id: "brass", name: "Brass", text: "Warm charcoal with soft gold" },
+  { id: "glacier", name: "Glacier", text: "Cold grey with ice blue" },
+  { id: "rose", name: "Rose", text: "Charcoal with dusty pink" },
+  { id: "sage", name: "Sage", text: "Charcoal with pale green" },
   { id: "light", name: "Light", text: "Light grey with violet", light: true },
+  { id: "paper", name: "Paper", text: "White with blue", light: true },
 ];
 
 const KEY = "theme";
