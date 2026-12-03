@@ -854,10 +854,13 @@ fn show_in_folder(path: String) -> CommandResult<()> {
     if !path.is_file() {
         return Err("The file no longer exists.".into());
     }
-    // Explorer wants backslashes, and takes "/select," and the path as one argument.
+    // Explorer wants backslashes and `/select,"path"` exactly. `arg` would quote the whole
+    // argument when the path has a space (`"/select,D:\a b.flac"`), which Explorer does not
+    // understand: it opens Documents instead. A path cannot contain `"`, so this is safe.
+    use std::os::windows::process::CommandExt;
     let path: PathBuf = path.components().collect();
     std::process::Command::new("explorer")
-        .arg(format!("/select,{}", path.display()))
+        .raw_arg(format!("/select,\"{}\"", path.display()))
         .spawn()
         .map(|_| ())
         .map_err(text)

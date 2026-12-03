@@ -1280,6 +1280,8 @@
         </div>
       {/if}
 
+      <!-- The drop overlay sits beside `main`, not in it: inside the scroller it would scroll away with the page. -->
+      <div class="relative flex min-h-0 flex-1 flex-col">
       <main class="relative min-h-0 flex-1 overflow-y-auto">
         <!-- A soft fade between pages. Library pages share one key, so the albums stay loaded. -->
         {#key view === "search" ? "search" : isBrowse(view) ? "library" : view}
@@ -1553,6 +1555,7 @@
             {/if}
           </div>
         {/key}
+      </main>
 
         {#if dragging}
           <div
@@ -1564,7 +1567,7 @@
             </p>
           </div>
         {/if}
-      </main>
+      </div>
     </div>
 
     {#if showPanel}
