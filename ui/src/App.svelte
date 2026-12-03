@@ -9,6 +9,7 @@
     api,
     holdsFile,
     listenLibrary,
+    listenOpened,
     listenOutput,
     listenPlayer,
     formatKhz,
@@ -496,6 +497,14 @@
     // Cued, the track is not open yet: its tags give the length meanwhile.
     durationMs =
       now.duration_ms ?? (engine.index !== null ? (tracks[engine.index]?.duration_ms ?? null) : null);
+  }
+
+  /** Play the files opened from File Explorer as a new queue. */
+  async function playOpened() {
+    const paths = await api.takeOpenedFiles().catch(() => []);
+    if (paths.length === 0) return;
+    const tracks = await api.expandPaths(paths).catch((e) => (showError(e), []));
+    if (tracks.length > 0) await playTracks(tracks, 0);
   }
 
   async function clearQueue() {
@@ -1033,6 +1042,9 @@
       );
       // Subscribed first, so nothing the engine says from here on is missed.
       await takeEngineQueue();
+      // Files opened from Explorer win over the saved queue: at launch, and whenever more come.
+      cleanups.push(await listenOpened(() => void playOpened()));
+      await playOpened();
       cleanups.push(
         await listenOutput({
           waiting: (device) => {
