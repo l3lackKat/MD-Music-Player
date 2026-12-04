@@ -141,6 +141,17 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
 - **Media keys** go through the Windows media controls
   (`src-tauri/src/media_controls.rs`, SMTC on the main window). Their buttons
   send engine commands directly; the UI follows from the engine's events.
+- **Files opened from Explorer** (`src-tauri/src/opened.rs`): the installer
+  registers `mdm_decode::EXTENSIONS` under the ProgID `MDMusic.Audio`
+  (`bundle.fileAssociations`; keep the two lists the same). Windows starts
+  the app with the file as an argument, once per file for a multi-select.
+  `tauri-plugin-single-instance` (registered first) hands later launches'
+  arguments to the running app, which comes to the front (the mini player
+  if open) instead of a second player taking the device. Paths arriving
+  within `OPEN_QUIET` form one batch, sorted by path; `take_opened_files`
+  waits for it to settle and `open://files` signals it. The main window plays
+  it as a new queue (`playOpened`), at mount after the saved queue (opened
+  files win) and on each signal.
 - **A playlist is folders plus single files.** Its tracks are the folders'
   audio (scanned each time, album order), then the single files in the order
   added, with duplicates dropped. A track that comes from a folder cannot be
@@ -276,6 +287,14 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
   `window.__TAURI_INTERNALS__.metadata.currentWindow.label`. Picking a
   device writes `output.json` there too, and `library.db` is rebuilt from the
   playlists, so a test playlist's tracks leave it on the next refresh.
+  **Copy `session.json` aside before a test and put it back after**: it
+  holds the user's real queue, and any test queue overwrites it within 10 s.
+  The installed MDMusic (`F:\Applications\MDMusic`) shares the WebView2
+  data folder with the dev build, so the dev window fails to open
+  (`0x8007139F`) while it runs; ask the user to close it, never kill it.
+  To open files as Explorer does, start `target\debug\mdmusic.exe "<file>"`
+  while the dev app runs (the single-instance plugin hands it over), or pass
+  them to the first launch with `npm run dev -- -- "<file>"`.
 - A real click with Ctrl or Shift needs `modifiers` on every
   `Input.dispatchMouseEvent` (2 = Ctrl, 8 = Shift). A synthetic click event
   followed by a real release gives a second, plain click.

@@ -111,6 +111,11 @@ file ─► mdm-decode ─► pack / DoP ─► lock-free ring ─► render thr
 - **The queue is kept** when MDMusic closes, with the track and the spot you
   were at. Reopened, it is waiting there: press Play to carry on. Nothing
   plays by itself. Tracks deleted in the meantime are left out.
+- **Open from File Explorer**: right-click an audio file, Open with, MDMusic.
+  It replaces the queue and plays. Several files opened together play as one
+  queue, in file-name order. To have double-click do it, choose MDMusic with
+  "Always" in Open with, or in Settings > Apps > Default apps. If MDMusic is
+  already open, the files go to it; a second copy never starts.
 - **Select several tracks** in any list: Ctrl+click adds one, Shift+click a
   range, Ctrl+A all. The right-click menu and Delete then act on all of them.
 - **Search** (the box above Queue, or Ctrl+F) looks through every playlist by

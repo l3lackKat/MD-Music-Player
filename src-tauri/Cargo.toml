@@ -21,6 +21,8 @@ base64 = "0.23"
 percent-encoding = "2.3"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+# A file opened from Explorer goes to the running app instead of a second one.
+tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

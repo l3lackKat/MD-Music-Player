@@ -273,6 +273,8 @@ export const api = {
   nowPlaying: () => invoke<NowPlaying>("now_playing"),
   /** The engine's queue, saved queue included at launch; `null` if the player does not answer. */
   queueState: () => invoke<QueueState | null>("queue_state"),
+  /** Files opened from File Explorer not played yet, once they have all arrived; empty if none. */
+  takeOpenedFiles: () => invoke<string[]>("take_opened_files"),
   /** Swap the main window for the always-on-top mini player, and back. */
   openMiniPlayer: () => invoke<void>("open_mini_player"),
   closeMiniPlayer: () => invoke<void>("close_mini_player"),
@@ -382,6 +384,11 @@ export async function listenOutput(handlers: OutputHandlers): Promise<UnlistenFn
     listen("output://wait-ended", () => handlers.waitEnded()),
   ]);
   return () => unlisten.forEach((u) => u());
+}
+
+/** Files were opened from File Explorer: take them with `api.takeOpenedFiles`. */
+export function listenOpened(handler: () => void): Promise<UnlistenFn> {
+  return listen("open://files", () => handler());
 }
 
 /** The library index finished a refresh (after launch, or after the playlists changed). */

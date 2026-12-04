@@ -7,6 +7,7 @@
 //! away is waited for, and loads cover art through the `cover` URL scheme.
 
 mod media_controls;
+mod opened;
 mod session;
 
 use std::collections::BTreeMap;
@@ -28,6 +29,7 @@ use tauri::http::{header, Response, StatusCode};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use media_controls::{Button, MediaControls};
+use opened::Opened;
 use session::SessionFile;
 
 #[derive(Debug, Clone, Serialize)]
@@ -724,12 +726,46 @@ fn close_mini_player(app: AppHandle) -> CommandResult<()> {
     Ok(())
 }
 
+/// Bring forward the window in use: the mini player when it is open, else the main window.
+fn show_in_use(app: &AppHandle) {
+    match app.get_webview_window(MINI) {
+        Some(mini) => {
+            let _ = mini.unminimize();
+            let _ = mini.set_focus();
+        }
+        None => show_main(app),
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.show();
         let _ = main.unminimize();
         let _ = main.set_focus();
     }
+}
+
+// ---- Files opened from Explorer ----------------------------------------------
+
+/// Files to play, from launch arguments. Once the batch is complete the UI
+/// hears `open://files` and takes it (`take_opened_files`).
+fn open_files(app: &AppHandle, paths: Vec<PathBuf>) {
+    let Some(opened) = app.try_state::<Opened>() else { return };
+    let Some(generation) = opened.add(paths) else { return };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(opened::OPEN_QUIET);
+        if app.state::<Opened>().settled(generation) {
+            let _ = app.emit("open://files", ());
+        }
+    });
+}
+
+/// The files opened from Explorer that the UI has not played yet, once the
+/// batch is complete. Empty when there are none.
+#[tauri::command(async)]
+fn take_opened_files(opened: State<'_, Opened>) -> Vec<String> {
+    opened.take().into_iter().map(|p| p.to_string_lossy().into_owned()).collect()
 }
 
 // ---- Library ---------------------------------------------------------------
@@ -1157,6 +1193,11 @@ fn open_playlists(path: &Path) -> PlaylistStore {
 
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second launch hands its files over before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            open_files(app, opened::files_in(&args, Path::new(&cwd)));
+            show_in_use(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("cover", |ctx, request, responder| {
             let uri_path = request.uri().path().to_string();
@@ -1167,6 +1208,10 @@ pub fn run() {
             });
         })
         .setup(|app| {
+            app.manage(Opened::default());
+            let args: Vec<String> = std::env::args().collect();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            open_files(app.handle(), opened::files_in(&args, &cwd));
             let data_dir = app.path().app_data_dir()?;
             let output_path = data_dir.join("output.json");
             let saved = load_saved_output(&output_path);
@@ -1299,6 +1344,7 @@ pub fn run() {
             previous,
             now_playing,
             queue_state,
+            take_opened_files,
             open_mini_player,
             close_mini_player,
             expand_paths,
