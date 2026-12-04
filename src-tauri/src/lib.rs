@@ -894,6 +894,14 @@ fn playlist_remove_files(state: State<AppState>, id: u64, files: Vec<String>) ->
     Ok(playlist)
 }
 
+/// Put a playlist's tracks in the order of `paths`, as the user dragged
+/// them. An empty list goes back to the playlist's own order. The index
+/// keeps no order, so it needs no refresh.
+#[tauri::command]
+fn playlist_set_order(state: State<AppState>, id: u64, paths: Vec<String>) -> CommandResult<Playlist> {
+    state.playlists.lock().unwrap().set_order(id, &paths).map_err(text)
+}
+
 /// Open File Explorer with the track selected.
 #[tauri::command]
 fn show_in_folder(path: String) -> CommandResult<()> {
@@ -1366,6 +1374,7 @@ pub fn run() {
             show_in_folder,
             playlist_remove_folder,
             playlist_scan,
+            playlist_set_order,
             analyze_track,
             cancel_analysis,
         ])

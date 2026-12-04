@@ -3,9 +3,11 @@
 //! A playlist is a name, a list of folders and a list of single files. Its
 //! tracks are whatever audio the folders hold when it is scanned (so new
 //! files show up without editing the playlist), followed by the single files
-//! in the order they were added. Playlists are kept in one small JSON file.
+//! in the order they were added. Once the user has moved tracks by hand,
+//! `order` lists them in the order chosen; tracks it does not name (found in
+//! a folder since) follow at the end. Playlists are kept in one small JSON file.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +24,11 @@ pub struct Playlist {
     /// Tracks added one by one. Missing in files written before this existed.
     #[serde(default)]
     pub files: Vec<String>,
+    /// Track paths in the order the user put them in. Empty: the playlist's
+    /// own order (folders in album order, then the single files). Paths no
+    /// longer in the playlist are ignored. Missing in older files.
+    #[serde(default)]
+    pub order: Vec<String>,
 }
 
 /// One spelling for a path, so the same file added twice is recognised.
@@ -90,6 +97,7 @@ impl PlaylistStore {
             name: clean_name(name)?,
             folders: Vec::new(),
             files: Vec::new(),
+            order: Vec::new(),
         };
         self.data.next_id += 1;
         self.data.playlists.push(playlist.clone());
@@ -141,6 +149,14 @@ impl PlaylistStore {
     pub fn remove_folder(&mut self, id: u64, folder: &str) -> Result<Playlist> {
         let playlist = self.get_mut(id)?;
         playlist.folders.retain(|f| f != folder);
+        // Its tracks leave the order, unless the playlist still holds them another way.
+        let inside = |path: &str, folder: &str| Path::new(&path.to_lowercase()).starts_with(folder.to_lowercase());
+        let (folders, files) = (&playlist.folders, &playlist.files);
+        playlist.order.retain(|path| {
+            !inside(path, folder)
+                || folders.iter().any(|f| inside(path, f))
+                || files.iter().any(|f| f.eq_ignore_ascii_case(path))
+        });
         let playlist = playlist.clone();
         self.save()?;
         Ok(playlist)
@@ -170,6 +186,27 @@ impl PlaylistStore {
         let file = normalise(Path::new(file));
         let playlist = self.get_mut(id)?;
         playlist.files.retain(|f| !f.eq_ignore_ascii_case(&file));
+        let folders = &playlist.folders;
+        playlist.order.retain(|path| {
+            !path.eq_ignore_ascii_case(&file)
+                || folders.iter().any(|f| Path::new(&path.to_lowercase()).starts_with(f.to_lowercase()))
+        });
+        let playlist = playlist.clone();
+        self.save()?;
+        Ok(playlist)
+    }
+
+    /// Put the playlist's tracks in the order of `paths` (as `scan` gives
+    /// them). An empty list goes back to the playlist's own order.
+    pub fn set_order(&mut self, id: u64, paths: &[String]) -> Result<Playlist> {
+        let mut seen = HashSet::new();
+        let order = paths
+            .iter()
+            .map(|p| normalise(Path::new(p)))
+            .filter(|p| seen.insert(p.to_lowercase()))
+            .collect();
+        let playlist = self.get_mut(id)?;
+        playlist.order = order;
         let playlist = playlist.clone();
         self.save()?;
         Ok(playlist)
@@ -194,7 +231,7 @@ impl PlaylistStore {
 
 impl Playlist {
     /// The playlist's tracks: every audio file in its folders, then the
-    /// single files. A file reachable twice (folders inside each other, or a
+    /// single files, or in `order` when the user has set one. A file reachable twice (folders inside each other, or a
     /// single file inside a folder) is listed once. Missing folders and
     /// files are skipped.
     pub fn scan(&self) -> Vec<TrackMeta> {
@@ -217,6 +254,13 @@ impl Playlist {
             if path.is_file() && seen.insert(file.to_lowercase()) {
                 tracks.push(read(path));
             }
+        }
+        if !self.order.is_empty() {
+            let rank: HashMap<String, usize> =
+                self.order.iter().enumerate().map(|(i, p)| (p.to_lowercase(), i)).collect();
+            // A stable sort: tracks the order does not name keep their own order, at the end.
+            let place = |t: &TrackMeta| normalise(Path::new(&t.path)).to_lowercase();
+            tracks.sort_by_cached_key(|t| rank.get(&place(t)).copied().unwrap_or(usize::MAX));
         }
         tracks
     }

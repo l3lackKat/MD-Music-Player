@@ -175,6 +175,8 @@ export interface Playlist {
   folders: string[];
   /** Tracks added one by one, after the folders' tracks. */
   files: string[];
+  /** Track paths in the order the user dragged them to; empty is the playlist's own order. */
+  order: string[];
 }
 
 /** Does the playlist hold this file on its own (not through a folder)? */
@@ -318,6 +320,8 @@ export const api = {
   playlistRemoveFolder: (id: number, folder: string) =>
     invoke<Playlist>("playlist_remove_folder", { id, folder }),
   playlistScan: (id: number) => invoke<TrackMeta[]>("playlist_scan", { id }),
+  /** Put the playlist's tracks in this order (paths as scanned); `[]` is its own order again. */
+  playlistSetOrder: (id: number, paths: string[]) => invoke<Playlist>("playlist_set_order", { id, paths }),
 
   listDevices: () => invoke<DeviceInfo[]>("list_devices"),
   getOutput: () => invoke<OutputSettings>("get_output"),

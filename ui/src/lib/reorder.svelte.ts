@@ -31,6 +31,9 @@ export interface DragOptions {
   scroller?: () => Element | null | undefined;
   /** The rows were dropped into the gap before `slot`. */
   drop: (rows: number[], slot: number) => void;
+  /** Moving is not allowed now: a press that would become a drag calls `refuse` instead. */
+  refused?: () => boolean;
+  refuse?: () => void;
 }
 
 /**
@@ -68,6 +71,11 @@ export class RowDrag {
     this.#lastY = e.clientY;
     if (!this.active) {
       if (Math.abs(e.clientY - press.startY) < DRAG_THRESHOLD) return;
+      if (this.#options.refused?.()) {
+        this.#press = null;
+        this.#options.refuse?.();
+        return;
+      }
       this.active = true;
       this.dragging = press.rows;
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);

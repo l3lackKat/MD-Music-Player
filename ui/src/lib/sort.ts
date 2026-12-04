@@ -2,7 +2,7 @@
 //
 // A sort only changes how the list is shown and the order it is played in;
 // the playlist itself keeps its own order (folders in album order, then the
-// single files). The choice is remembered per playlist in localStorage.
+// single files, or the order its tracks were dragged into). The choice is remembered per playlist in localStorage.
 
 import type { TrackMeta } from "./api";
 
