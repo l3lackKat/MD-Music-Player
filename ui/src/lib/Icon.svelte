@@ -32,6 +32,7 @@
     keyboard: { d: "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" },
     alert: { d: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 8v4M12 16h.01" },
     check: { d: "M20 6 9 17l-5-5" },
+    download: { d: "M12 3v12M7 10l5 5 5-5M5 21h14" },
     play: { d: "M7 4.5v15l12.5-7.5z", fill: true },
     pause: { d: "M7 5h4v14H7zM13 5h4v14h-4z", fill: true },
     previous: { d: "M6 5h2v14H6zM20 5v14L9 12z", fill: true },

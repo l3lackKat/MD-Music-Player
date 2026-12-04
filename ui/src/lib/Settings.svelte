@@ -1,5 +1,54 @@
 <script lang="ts" module>
+  import { api, listenUpdate, type UpdateInfo } from "./api";
+
   export type SettingsTab = "output" | "playback" | "equalizer" | "appearance" | "shortcuts";
+
+  /**
+   * "Check for updates": asked only when pressed, never at launch. Kept here,
+   * outside the dialog, so a download keeps showing when Settings is closed
+   * and opened again.
+   */
+  let update = $state<
+    | { state: "idle" }
+    | { state: "checking" }
+    | { state: "failed"; message: string }
+    | {
+        state: "done";
+        info: UpdateInfo;
+        /** Bytes of the installer so far, while it downloads. */
+        download: { done: number; total: number } | null;
+        installError: string | null;
+      }
+  >({ state: "idle" });
+
+  async function checkForUpdate() {
+    if (update.state === "checking") return;
+    update = { state: "checking" };
+    try {
+      update = { state: "done", info: await api.checkForUpdate(), download: null, installError: null };
+    } catch (e) {
+      update = { state: "failed", message: String(e) };
+    }
+  }
+
+  /** Download the installer, then MDMusic closes and the installer reopens it. */
+  async function installUpdate() {
+    if (update.state !== "done" || update.download) return;
+    const found = update;
+    found.download = { done: 0, total: 0 };
+    found.installError = null;
+    const unlisten = await listenUpdate((p) => {
+      if (found.download) found.download = p;
+    });
+    try {
+      await api.installUpdate();
+    } catch (e) {
+      found.download = null;
+      found.installError = String(e);
+    } finally {
+      unlisten();
+    }
+  }
 </script>
 
 <script lang="ts">
@@ -124,6 +173,9 @@
 
   let dialog = $state<HTMLDivElement>();
   let version = $state<string | null>(null);
+  function openReleasesPage() {
+    api.openReleasesPage().catch(onerror);
+  }
 
   onMount(() => {
     dialog?.focus();
@@ -208,7 +260,79 @@
           {/if}
         </button>
       {/each}
-      <p class="mt-auto px-3 text-[11px] text-muted/70">MDMusic{version ? ` ${version}` : ""}</p>
+      <div class="mt-auto px-3 text-[11px] leading-relaxed">
+        <p class="text-muted/70">MDMusic{version ? ` ${version}` : ""}</p>
+        {#if update.state === "done" && update.info.newer}
+          <div class="mt-2 rounded-lg border border-accent/40 bg-accent/10 p-2.5">
+            <p class="font-medium text-ink">Version {update.info.latest} is out</p>
+            {#if update.download}
+              {@const { done, total } = update.download}
+              {@const ready = total > 0 && done >= total}
+              <div
+                class="mt-2 h-1.5 overflow-hidden rounded-full bg-line"
+                role="progressbar"
+                aria-label="Downloading the update"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={total ? Math.round((done / total) * 100) : undefined}
+              >
+                <div
+                  class="h-full rounded-full bg-accent transition-[width] duration-200"
+                  style="width: {total ? Math.min(100, (done / total) * 100) : 0}%"
+                ></div>
+              </div>
+              <p class="mt-1.5 text-muted">
+                {ready
+                  ? "Starting the installer…"
+                  : `Downloading… ${total ? Math.round((done / total) * 100) : 0}%`}
+              </p>
+            {:else if update.info.installer}
+              <button
+                class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-accent px-2 py-1.5 text-xs font-medium text-base transition-opacity hover:opacity-90"
+                title="Download the installer and install the new version"
+                onclick={installUpdate}
+              >
+                <Icon name="download" class="h-3.5 w-3.5" />
+                Install update
+              </button>
+              <p class="mt-1.5 text-muted">MDMusic closes, updates and opens again.</p>
+              {#if update.installError}
+                <p class="mt-1.5 line-clamp-3 break-words text-bad" title={update.installError}>{update.installError}</p>
+              {/if}
+            {/if}
+            {#if !update.download && (!update.info.installer || update.installError)}
+              <button
+                class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium {update.info
+                  .installer
+                  ? 'text-muted hover:text-ink'
+                  : 'bg-accent text-base hover:opacity-90'} transition-colors"
+                title="Open the release page in your browser"
+                onclick={openReleasesPage}
+              >
+                {#if !update.info.installer}<Icon name="download" class="h-3.5 w-3.5" />{/if}
+                Open the release page
+              </button>
+            {/if}
+          </div>
+        {:else if update.state === "done"}
+          <p class="mt-1 flex items-center gap-1 text-good">
+            <Icon name="check" class="h-3 w-3" />
+            {update.info.latest ? "Up to date" : "No release yet"}
+          </p>
+        {:else}
+          {#if update.state === "failed"}
+            <p class="mt-1 line-clamp-3 break-words text-bad" title={update.message}>{update.message}</p>
+          {/if}
+          <button
+            class="-mx-1 mt-1 flex items-center gap-1 rounded px-1 py-0.5 text-muted transition-colors enabled:hover:text-ink disabled:cursor-default"
+            disabled={update.state === "checking"}
+            onclick={checkForUpdate}
+          >
+            <Icon name="refresh" class="h-3 w-3 {update.state === 'checking' ? 'animate-spin' : ''}" />
+            {update.state === "checking" ? "Checking…" : update.state === "failed" ? "Try again" : "Check for updates"}
+          </button>
+        {/if}
+      </div>
     </nav>
 
     <div class="flex min-w-0 flex-1 flex-col">

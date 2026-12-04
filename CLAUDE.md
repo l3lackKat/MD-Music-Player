@@ -31,6 +31,19 @@ so the installer name and `getVersion()` in Settings follow Cargo), and the
 builds the NSIS installer with `tauri-action` and leaves it in a **draft**
 release to be published by hand. The installer is not code-signed.
 
+"Check for updates" (the button under the version in Settings,
+`src-tauri/src/update.rs`) asks GitHub's `releases/latest` for
+`[workspace.package] repository` only when pressed and compares the tag
+with the version. "Install update" (`install_update`) downloads the
+release's `*_x64-setup.exe` asset to `%TEMP%\MDMusic-update`
+(`update://progress`), checks it against the asset's `digest` (SHA-256),
+runs `shut_down` (the exit's fade and session save), starts the installer
+with `/P /R /UPDATE` (passive, same folder, reopens the app; as Tauri's
+updater) and quits. So the release must keep that asset name. Drafts and
+pre-releases are invisible to it, so users see a release only once the
+draft is published. Never press Install in a dev build unless you mean to
+install that release over the installed app.
+
 ## Layout
 
 | Path | Role |

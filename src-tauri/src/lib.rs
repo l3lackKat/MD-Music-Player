@@ -9,10 +9,11 @@
 mod media_controls;
 mod opened;
 mod session;
+mod update;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -921,6 +922,57 @@ fn show_in_folder(path: String) -> CommandResult<()> {
         .map_err(text)
 }
 
+/// Ask GitHub whether a newer release is out.
+#[tauri::command(async)]
+fn check_for_update() -> CommandResult<update::UpdateInfo> {
+    update::check()
+}
+
+/// An update is being downloaded or installed: a second press waits for it.
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// Download the latest release's installer (`update://progress` as it
+/// goes), close the player as the exit does, start the installer and quit.
+/// The installer puts the new version where the old one was and starts it.
+#[tauri::command(async)]
+fn install_update(app: AppHandle) -> CommandResult<()> {
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return Err("The update is already downloading.".into());
+    }
+    let installer = update::download_installer(|p| {
+        let _ = app.emit("update://progress", p);
+    });
+    let installer = match installer {
+        Ok(path) => path,
+        Err(e) => {
+            INSTALLING.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+    };
+    // Fade out and save the queue now, before the installer closes the app
+    // from outside (which would cut a fade short and leave the device
+    // turned down).
+    shut_down(&app);
+    if let Err(e) = update::run_installer(&installer) {
+        // The player is gone already: show the installer so it can be run by hand.
+        tracing::error!("{e}");
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", installer.display()))
+            .spawn();
+    }
+    app.exit(0);
+    Ok(())
+}
+
+/// Open the latest release's page in the default browser.
+#[tauri::command]
+fn open_releases_page() -> CommandResult<()> {
+    // Explorer hands an https URL to the default browser. The URL is ours,
+    // never from the UI.
+    std::process::Command::new("explorer").arg(update::releases_page()).spawn().map(|_| ()).map_err(text)
+}
+
 #[tauri::command]
 fn playlist_remove_folder(state: State<AppState>, id: u64, folder: String) -> CommandResult<Playlist> {
     let playlist = state.playlists.lock().unwrap().remove_folder(id, &folder).map_err(text)?;
@@ -1199,6 +1251,19 @@ fn open_playlists(path: &Path) -> PlaylistStore {
     }
 }
 
+/// Save the queue, fade out and release the audio device. Run at exit, and
+/// before an update's installer starts; a second run does nothing (the
+/// player has quit, so there is no snapshot to save).
+fn shut_down(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    cancel_reconnect(app);
+    if let Some(snapshot) = state.player.snapshot(SNAPSHOT_WAIT) {
+        state.session.save(snapshot);
+    }
+    state.player.quit(EXIT_WAIT);
+    state.volume_watch.lock().unwrap().take();
+}
+
 pub fn run() {
     tauri::Builder::default()
         // First, so a second launch hands its files over before anything else starts.
@@ -1377,6 +1442,9 @@ pub fn run() {
             playlist_set_order,
             analyze_track,
             cancel_analysis,
+            check_for_update,
+            open_releases_page,
+            install_update,
         ])
         .build(tauri::generate_context!())
         .expect("failed to start MDMusic")
@@ -1384,13 +1452,7 @@ pub fn run() {
             // The window is gone: fade out and release the audio device
             // before the process goes away.
             if let tauri::RunEvent::Exit = event {
-                let state = app.state::<AppState>();
-                cancel_reconnect(app);
-                if let Some(snapshot) = state.player.snapshot(SNAPSHOT_WAIT) {
-                    state.session.save(snapshot);
-                }
-                state.player.quit(EXIT_WAIT);
-                state.volume_watch.lock().unwrap().take();
+                shut_down(app);
             }
         });
 }
