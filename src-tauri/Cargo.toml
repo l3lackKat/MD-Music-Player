@@ -4,6 +4,7 @@ description = "MDMusic desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [lib]
 name = "mdmusic_lib"
@@ -26,6 +27,10 @@ tauri-plugin-single-instance = "2"
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
+# "Check for updates": Windows TLS (SChannel), as mdm-library's online covers.
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls-no-default"] }
+# Checks the downloaded installer against the release's SHA-256.
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 # The Windows media controls (media keys, overlay, lock screen).
@@ -36,4 +41,7 @@ windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_System_WinRT",
+    # Starting the update installer (ShellExecuteW).
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }

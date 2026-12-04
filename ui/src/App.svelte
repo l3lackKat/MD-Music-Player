@@ -757,6 +757,41 @@
     menu = null;
   }
 
+  /**
+   * Rows of the open playlist were dragged to a new place. Only in its own
+   * order (not sorted): the new order is saved with the playlist, so it is
+   * also what Play starts and what the next scan gives.
+   */
+  async function movePlaylistTracks(rows: number[], slot: number) {
+    const here = playlist;
+    const tracks = here ? scanned[here.id] : undefined;
+    if (!here || !tracks || playlistSort) return;
+    const order = moveRows(tracks.length, rows, slot);
+    if (isIdentity(order)) return;
+    const moved = order.map((old) => tracks[old]);
+    scanned[here.id] = moved;
+    menu = null;
+    try {
+      replacePlaylist(await api.playlistSetOrder(here.id, moved.map((t) => t.path)));
+      // A scan that started before the move would come back in the old order.
+      if (scanning.has(here.id)) void scan(here.id);
+    } catch (e) {
+      showError(e);
+      void scan(here.id);
+    }
+  }
+
+  /** Forget the order tracks were dragged into: folders in album order, then single files. */
+  async function resetPlaylistOrder(id: number) {
+    try {
+      replacePlaylist(await api.playlistSetOrder(id, []));
+      if (view === id) await scan(id);
+      else delete scanned[id];
+    } catch (e) {
+      showError(e);
+    }
+  }
+
   /** Remove single files from a playlist. Paths that came from a folder are left alone. */
   async function removeFromPlaylist(id: number, paths: string[]) {
     if (paths.length === 0) return;
@@ -973,6 +1008,12 @@
         action: () => scan(here.id),
       },
       { label: "Rename", action: () => (renaming = here.name) },
+      {
+        label: "Reset track order",
+        hint: here.order.length === 0 ? "Not moved" : undefined,
+        disabled: here.order.length === 0,
+        action: () => resetPlaylistOrder(here.id),
+      },
       "separator",
       { label: "Delete playlist", danger: true, action: deletePlaylist },
     ];
@@ -1522,6 +1563,12 @@
                   source={(track) => (playlist && holdsFile(playlist, track.path) ? "file" : "folder")}
                   sort={playlistSort}
                   onsort={sortPlaylist}
+                  onmove={playlistSort ? undefined : movePlaylistTracks}
+                  onmoveblocked={() =>
+                    playlistSort &&
+                    showNotice(
+                      `Sorted by ${playlistSort.key}: click # to go back to the playlist's order, then drag tracks`,
+                    )}
                 />
               {:else if playlistLoading}
                 <div class="appear-late flex flex-col items-center gap-3 px-6 py-16 text-sm text-muted" role="status">

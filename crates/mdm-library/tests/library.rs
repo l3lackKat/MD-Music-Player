@@ -699,3 +699,44 @@ fn playlists_mix_folders_and_single_files() {
     assert_eq!(store.get(id).unwrap().scan().len(), 2);
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[test]
+fn a_playlist_keeps_the_track_order_it_is_given() {
+    let dir = temp_dir("track-order");
+    for name in ["album/one.wav", "album/two.wav", "album/three.wav", "other/four.wav", "loose/single.wav"] {
+        write_wav(&dir.join(name));
+    }
+    let mut store = PlaylistStore::open(dir.join("playlists.json")).unwrap();
+    let id = store.create("Ordered").unwrap().id;
+    let (playlist, _) = store.add_paths(id, &[dir.join("album"), dir.join("other"), dir.join("loose/single.wav")]).unwrap();
+    let titles = |p: &mdm_library::Playlist| p.scan().into_iter().map(|t| t.title).collect::<Vec<_>>();
+    assert_eq!(titles(&playlist), ["one", "three", "two", "four", "single"]);
+
+    // Folder tracks and single files can go anywhere.
+    let path = |title: &str| playlist.scan().into_iter().find(|t| t.title == title).unwrap().path;
+    let wanted = ["single", "two", "four", "one", "three"].map(path);
+    let playlist = store.set_order(id, &wanted).unwrap();
+    assert_eq!(titles(&playlist), ["single", "two", "four", "one", "three"]);
+
+    // Kept across a reopen.
+    let reopened = PlaylistStore::open(dir.join("playlists.json")).unwrap();
+    assert_eq!(titles(reopened.get(id).unwrap()), ["single", "two", "four", "one", "three"]);
+
+    // A track that turns up later in a folder goes at the end.
+    write_wav(&dir.join("album/zero.wav"));
+    assert_eq!(titles(&playlist), ["single", "two", "four", "one", "three", "zero"]);
+
+    // Removing a folder or a single file drops its tracks from the order.
+    let other = playlist.folders[1].clone();
+    let playlist = store.remove_folder(id, &other).unwrap();
+    let single = playlist.files[0].clone();
+    let playlist = store.remove_file(id, &single).unwrap();
+    assert_eq!(playlist.order.len(), 3);
+    assert_eq!(titles(&playlist), ["two", "one", "three", "zero"]);
+
+    // An empty order is the playlist's own order again.
+    let playlist = store.set_order(id, &[]).unwrap();
+    assert!(playlist.order.is_empty());
+    assert_eq!(titles(&playlist), ["one", "three", "two", "zero"]);
+    std::fs::remove_dir_all(dir).ok();
+}

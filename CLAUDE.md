@@ -31,6 +31,19 @@ so the installer name and `getVersion()` in Settings follow Cargo), and the
 builds the NSIS installer with `tauri-action` and leaves it in a **draft**
 release to be published by hand. The installer is not code-signed.
 
+"Check for updates" (the button under the version in Settings,
+`src-tauri/src/update.rs`) asks GitHub's `releases/latest` for
+`[workspace.package] repository` only when pressed and compares the tag
+with the version. "Install update" (`install_update`) downloads the
+release's `*_x64-setup.exe` asset to `%TEMP%\MDMusic-update`
+(`update://progress`), checks it against the asset's `digest` (SHA-256),
+runs `shut_down` (the exit's fade and session save), starts the installer
+with `/P /R /UPDATE` (passive, same folder, reopens the app; as Tauri's
+updater) and quits. So the release must keep that asset name. Drafts and
+pre-releases are invisible to it, so users see a release only once the
+draft is published. Never press Install in a dev build unless you mean to
+install that release over the installed app.
+
 ## Layout
 
 | Path | Role |
@@ -157,8 +170,17 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
   added, with duplicates dropped. A track that comes from a folder cannot be
   removed on its own; only single files can. Deleting a playlist never touches
   music files. `files` is `#[serde(default)]` so older playlist files still load.
+- **A playlist's own order can be set by dragging** (`Playlist::order`,
+  `playlist_set_order`, `movePlaylistTracks` in `App.svelte`). `order` holds
+  every track path in the chosen order; `scan_with` sorts by it, and tracks it
+  does not name (new in a folder) follow at the end in their usual order.
+  Empty means the folders-then-files order ("Reset track order" in the
+  playlist menu). Removing a folder or single file drops its paths from
+  `order`. Dragging is only on while the playlist is not sorted, since a
+  sort is a view over this order; a drag while sorted shows a notice instead
+  (`onmoveblocked`, `RowDrag`'s `refused`/`refuse`). Like `files`, it is `#[serde(default)]`.
 - **Sorting a playlist is a view, done in the UI** (`ui/src/lib/sort.ts`). It
-  never changes `playlists.json` or what `scan()` returns. `playlistTracks` in
+  never changes `playlists.json` or what `scan()` returns (dragging does). `playlistTracks` in
   `App.svelte` is the sorted list, and the table, the track menu's row index
   and `playTracks` must all use that same list. The sort of each playlist is
   kept in localStorage (`playlistSort`). The queue is not sortable: its order
@@ -370,8 +392,7 @@ a typed wrapper in `ui/src/lib/api.ts`, then the component.
 
 ## Not built yet
 
-Reordering tracks inside a playlist (only its folders' and files' own order,
-which sorting covers for now), editing tags, a tray icon, a timeline (seek bar) in the Windows media overlay,
+Editing tags, a tray icon, a timeline (seek bar) in the Windows media overlay,
 a setting to turn the fades off or change their length. ASIO output for native
 DSD was set aside: the DX1 II runs on Windows' class driver (no ASIO), the
 only ASIO driver here is Realtek's (no DSD), and Steinberg's SDK is

@@ -9,7 +9,8 @@
   // - Delete asks to remove the selected rows (`ondelete`).
   // - With `onsort`, the column headers sort the list.
   // - With `onmove`, rows can be dragged to a new place; dragging a selected
-  //   row takes the whole selection.
+  //   row takes the whole selection. With only `onmoveblocked`, a drag calls
+  //   that instead (say why rows cannot move now).
   import { onDestroy } from "svelte";
   import { formatTime, type TrackMeta } from "./api";
   import { RowDrag } from "./reorder.svelte";
@@ -28,6 +29,7 @@
     sort = null,
     onsort,
     onmove,
+    onmoveblocked,
     ondelete,
   }: {
     tracks: TrackMeta[];
@@ -45,6 +47,8 @@
     onsort?: (key: SortKey | null) => void;
     /** `rows` were dragged into the gap before `slot` (0 to tracks.length). */
     onmove?: (rows: number[], slot: number) => void;
+    /** A row was dragged while `onmove` is not given (rows cannot move now). */
+    onmoveblocked?: () => void;
     /** Delete was pressed with these rows selected. */
     ondelete?: (rows: number[]) => void;
   } = $props();
@@ -66,7 +70,11 @@
       // The moved rows stay selected in their new place.
       selection.set(moved);
     },
+    refused: () => !onmove,
+    refuse: () => onmoveblocked?.(),
   });
+  /** Rows listen for drags: to move them, or to say why they cannot move. */
+  const draggable = $derived(!!onmove || !!onmoveblocked);
   onDestroy(() => drag.destroy());
 
   /** The rows a press on `index` would drag: the selection if it is part of it. */
@@ -193,10 +201,10 @@
       }}
       ondblclick={() => onplay(index)}
       oncontextmenu={(e) => openMenu(e, index)}
-      onpointerdown={onmove ? (e) => drag.down(e, rowsFor(index)) : undefined}
-      onpointermove={onmove ? (e) => drag.move(e) : undefined}
-      onpointerup={onmove ? (e) => drag.up(e) : undefined}
-      onpointercancel={onmove ? (e) => drag.cancel(e) : undefined}
+      onpointerdown={draggable ? (e) => drag.down(e, rowsFor(index)) : undefined}
+      onpointermove={draggable ? (e) => drag.move(e) : undefined}
+      onpointerup={draggable ? (e) => drag.up(e) : undefined}
+      onpointercancel={draggable ? (e) => drag.cancel(e) : undefined}
       title={onmove
         ? "Double-click to play, drag to move, right-click for more"
         : "Double-click to play, right-click for more"}

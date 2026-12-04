@@ -175,6 +175,8 @@ export interface Playlist {
   folders: string[];
   /** Tracks added one by one, after the folders' tracks. */
   files: string[];
+  /** Track paths in the order the user dragged them to; empty is the playlist's own order. */
+  order: string[];
 }
 
 /** Does the playlist hold this file on its own (not through a folder)? */
@@ -257,6 +259,18 @@ export interface SpectrumAnalysis {
   db_top: number;
 }
 
+/** What "Check for updates" found on GitHub (`update::UpdateInfo`). */
+export interface UpdateInfo {
+  /** This build's version, e.g. "0.3.1". */
+  current: string;
+  /** The latest published release's version, without the `v`; null when there is none yet. */
+  latest: string | null;
+  /** Whether `latest` is newer than `current`. */
+  newer: boolean;
+  /** Whether the latest release has a Windows installer `installUpdate` can fetch. */
+  installer: boolean;
+}
+
 /** How many tracks the library index holds: every playlist's tracks. */
 export interface LibraryStatus {
   tracks: number;
@@ -306,6 +320,16 @@ export const api = {
   artist: (name: string) => invoke<ArtistDetail | null>("artist", { name }),
   libraryStatus: () => invoke<LibraryStatus>("library_status"),
   showInFolder: (path: string) => invoke<void>("show_in_folder", { path }),
+  /** Ask GitHub for the latest release. Fails with a message when offline or limited. */
+  checkForUpdate: () => invoke<UpdateInfo>("check_for_update"),
+  /** Open the latest release's download page in the default browser. */
+  openReleasesPage: () => invoke<void>("open_releases_page"),
+  /**
+   * Download the latest installer (`listenUpdate` for progress), then close
+   * MDMusic and start it; the installer reopens the new version. Resolves
+   * only if the app is quitting; fails with a message otherwise.
+   */
+  installUpdate: () => invoke<void>("install_update"),
   appendFiles: (paths: string[]) => invoke<void>("append_files", { paths }),
   /** Put tracks at `at` in the queue, to play next (after the current track). */
   queueInsert: (paths: string[], at: number) => invoke<void>("queue_insert", { paths, at }),
@@ -318,6 +342,8 @@ export const api = {
   playlistRemoveFolder: (id: number, folder: string) =>
     invoke<Playlist>("playlist_remove_folder", { id, folder }),
   playlistScan: (id: number) => invoke<TrackMeta[]>("playlist_scan", { id }),
+  /** Put the playlist's tracks in this order (paths as scanned); `[]` is its own order again. */
+  playlistSetOrder: (id: number, paths: string[]) => invoke<Playlist>("playlist_set_order", { id, paths }),
 
   listDevices: () => invoke<DeviceInfo[]>("list_devices"),
   getOutput: () => invoke<OutputSettings>("get_output"),
@@ -399,6 +425,11 @@ export function listenLibrary(handler: (status: LibraryStatus) => void): Promise
 /** A spectrum analysis moved on: `done` is 0 to 1 (stays 0 when the track's length is unknown). */
 export function listenAnalysis(handler: (progress: { path: string; done: number }) => void): Promise<UnlistenFn> {
   return listen<{ path: string; done: number }>("analysis://progress", (e) => handler(e.payload));
+}
+
+/** The update's installer is downloading: bytes so far of `total` (0 when unknown). */
+export function listenUpdate(handler: (progress: { done: number; total: number }) => void): Promise<UnlistenFn> {
+  return listen<{ done: number; total: number }>("update://progress", (e) => handler(e.payload));
 }
 
 /** Called whenever the selected device's Windows volume changes, wherever it was changed. */
